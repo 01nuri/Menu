@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  String           @id @default(uuid())
+  email               String           @unique
+  password            String
+  role                String           @default("COURIER")
+  name                String
+  status              String           @default("ACTIVE")
+  failedLoginAttempts Int              @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+  deletedAt           DateTime?
+  orders              Order[]          @relation("CourierOrders")
+  customer            Customer?
+  sessions            RefreshSession[]
+  verificationCodes   VerificationCode[]
+  trustedDevices      TrustedDevice[]
+
+  @@index([role, email])
+}
+
+model RefreshSession {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String
+  ip        String?
+  userAgent String?
+  revokedAt DateTime?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+model VerificationCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  method    String    // 'SMS' or 'EMAIL'
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, method])
+}
+
+model TrustedDevice {
+  id        String    @id @default(uuid())
+  userId    String
+  deviceHash String   // Hashed unique token stored on client as cookie
+  ip        String?
+  userAgent String?
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, deviceHash])
+}
+
+model Product {
+  id           String      @id @default(uuid())
+  name         String
+  slug         String      @unique
+  category     String
+  desc         String
+  price        Decimal
+  oldPrice     Decimal?
+  unit         String
+  img          String
+  isNew        Boolean     @default(false)
+  isActive     Boolean     @default(true)
+  isFeatured   Boolean     @default(false)
+  sortOrder    Int         @default(0)
+  discountText String?
+  rating       Decimal     @default(4.8)
+  stock        Int         @default(0) // Quantity in grams
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  deletedAt    DateTime?
+  orderItems   OrderItem[]
+
+  @@index([slug])
+  @@index([isActive])
+}
+
+model Customer {
+  id        String    @id @default(uuid())
+  userId    String?   @unique
+  user      User?     @relation(fields: [userId], references: [id])
+  name      String
+  phone     String    @unique
+  address   String?
+  orders    Order[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([phone])
+}
+
+model Order {
+  id           String    @id @default(cuid())
+  orderNumber  String    @unique
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id])
+  guestName    String?
+  guestPhone   String?
+  guestAddress String?
+
+  subtotal    Float
+  deliveryFee Float
+  discount    Float @default(0)
+  total       Float
+
+  paymentMethod String @default("CASH_ON_DELIVERY")
+  paymentStatus String @default("PENDING")
+
+  status        String    @default("RECEIVED")
+  trackingToken String    @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  courierId String?
+  courier   User?   @relation("CourierOrders", fields: [courierId], references: [id])
+  notes     String?
+
+  history OrderHistory[]
+  items   OrderItem[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([courierId])
+  @@index([status, createdAt]) // Composite index for efficient courier dashboard filtering
+}
+
+model CourierLocation {
+  courierId   String   @id
+  latitude    Float
+  longitude   Float
+  lastUpdated DateTime @default(now())
+}
+
+model OrderItem {
+  id               String  @id @default(cuid())
+  orderId          String
+  productId        String
+  productName      String
+  qty              Int // Quantity in grams
+  unitPriceAtOrder Float
+  order            Order   @relation(fields: [orderId], references: [id])
+  product          Product @relation(fields: [productId], references: [id])
+}
+
+model OrderHistory {
+  id          String   @id @default(uuid())
+  orderId     String
+  oldStatus   String?
+  newStatus   String
+  changedById String?
+  note        String?
+  createdAt   DateTime @default(now())
+  order       Order    @relation(fields: [orderId], references: [id])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  action     String
+  userId     String?
+  targetType String?
+  targetId   String?
+  details    String?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+}
+
+model BusinessSetting {
+  id                       String   @id @default("default")
+  storeOpen                Boolean  @default(true)
+  minimumOrderGrams        Int      @default(1000)
+  closeZoneDeliveryFee     Decimal  @default(0)
+  mediumZoneDeliveryFee    Decimal  @default(50)
+  estimatedDeliveryMinutes Int      @default(45)
+  updatedAt                DateTime @updatedAt
+}

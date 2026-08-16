@@ -1,0 +1,10 @@
+*.db
+*.db-journal
+node_modules/
+dist/
+.env
+.env.local
+.env.production
+logs/
+*.log
+npm-debug.log*
